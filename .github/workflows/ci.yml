@@ -1,0 +1,37 @@
+name: CI & Policy Eval Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-eval-gate:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package and test runner
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run unit and process-restart test suite
+        run: pytest -v
+
+      - name: Run Audience Policy CI release gate
+        run: evaboot-workbench eval-gate --strict-suite
+
+      - name: Smoke test installed CLI demo outside repo root
+        working-directory: /tmp
+        run: evaboot-workbench demo --data-dir /tmp/evaboot-ci-demo

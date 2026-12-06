@@ -1,0 +1,37 @@
+{
+  "description": "Two overlapping synthetic Sales Navigator searches demonstrating lead reuse vs fresh enrichment, estimated vs recorded credits, and durable crash-recovery.",
+  "previous_export": {
+    "export_id": "exp_prev_eu_q4",
+    "list_name": "EU Mid-Market Sales Leaders Q4",
+    "leads": [
+      {"linkedin_url": "https://linkedin.example/in/nadia-benali", "full_name": "Nadia Benali", "title": "VP of Sales", "company": "KestrelPay", "email": "nadia@kestrelpay.example", "email_status": "valid"},
+      {"linkedin_url": "https://linkedin.example/in/jonas-weber", "full_name": "Jonas Weber", "title": "Head of Sales", "company": "TraceDock", "email": "jonas@tracedock.example", "email_status": "valid"},
+      {"linkedin_url": "https://linkedin.example/in/rachel-kim", "full_name": "Rachel Kim", "title": "Director of Sales", "company": "LedgerPulse", "email": "rachel@ledgerpulse.example", "email_status": "valid"},
+      {"linkedin_url": "https://linkedin.example/in/tomas-silva", "full_name": "Tomas Silva", "title": "VP Sales & Partnerships", "company": "Gridline AI", "email": "tomas@gridline.example", "email_status": "valid"},
+      {"linkedin_url": "https://linkedin.example/in/claire-dubois", "full_name": "Claire Dubois", "title": "Co-Founder & Head of Growth", "company": "StackMint", "email": "claire@stackmint.example", "email_status": "valid"},
+      {"linkedin_url": "https://linkedin.example/in/samir-haddad", "full_name": "Samir Haddad", "title": "Founder & CEO", "company": "RelayOps", "email": "samir@relayops.example", "email_status": "valid"}
+    ]
+  },
+  "proposed_search": {
+    "search_name": "EU Mid-Market Sales + RevOps Q1 Refresh",
+    "side_effect_list_name": "Evaboot MCP List: EU Sales & RevOps Q1",
+    "filters": {
+      "geography": ["Europe"],
+      "company_headcount": "20-1,000",
+      "role_families": ["sales_leadership", "revops_gtm", "founder_led_growth"],
+      "exclude_industries": ["Recruiting Agency", "Staffing", "Marketing Agency"]
+    },
+    "leads": [
+      {"linkedin_url": "https://linkedin.example/in/nadia-benali", "full_name": "Nadia Benali", "title": "VP of Sales", "company": "KestrelPay"},
+      {"linkedin_url": "https://linkedin.example/in/jonas-weber", "full_name": "Jonas Weber", "title": "Head of Sales", "company": "TraceDock"},
+      {"linkedin_url": "https://linkedin.example/in/rachel-kim", "full_name": "Rachel Kim", "title": "Director of Sales", "company": "LedgerPulse"},
+      {"linkedin_url": "https://linkedin.example/in/tomas-silva", "full_name": "Tomas Silva", "title": "VP Sales & Partnerships", "company": "Gridline AI"},
+      {"linkedin_url": "https://linkedin.example/in/claire-dubois", "full_name": "Claire Dubois", "title": "Co-Founder & Head of Growth", "company": "StackMint"},
+      {"linkedin_url": "https://linkedin.example/in/samir-haddad", "full_name": "Samir Haddad", "title": "Founder & CEO", "company": "RelayOps"},
+      {"linkedin_url": "https://linkedin.example/in/elena-kovacs", "full_name": "Elena Kovacs", "title": "Head of Revenue Architecture", "company": "VectorData"},
+      {"linkedin_url": "https://linkedin.example/in/mateo-alvarez", "full_name": "Mateo Alvarez", "title": "GTM Systems Lead", "company": "CloudHarbor"},
+      {"linkedin_url": "https://linkedin.example/in/chloe-martin", "full_name": "Chloe Martin", "title": "Revenue Operations Director", "company": "SignalBridge"},
+      {"linkedin_url": "https://linkedin.example/in/arjun-mehta", "full_name": "Arjun Mehta", "title": "Sales Systems & Ops Lead", "company": "DockFlow"}
+    ]
+  }
+}

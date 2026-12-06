@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evaboot-agentic-workbench"
+version = "0.2.0"
+description = "Python-first Evaboot agentic engineering work sample: Audience Policy Tests, Export Review & Resume, Memory-Backed Outreach Drafts, and Local Trace Observability."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+evaboot-workbench = "evaboot_workbench.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+evaboot_workbench = ["fixtures/*.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
