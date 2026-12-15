@@ -21,7 +21,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .audience_policy import (
-    PRESET_POLICIES,
+    replay_policy,
     compare_policy_replays,
     evaluate_policy_suite,
     load_audience_fixture,
@@ -30,6 +30,7 @@ from .export_resume import (
     ClientInterruptedAfterAckError,
     ExportReviewManager,
     LocalEvabootProviderSimulator,
+    PlanApprovalError,
     load_export_overlap_fixture,
 )
 from .model_adapter import LocalModelAdapter
@@ -38,994 +39,13 @@ from .outreach_memory import OutreachMemoryEngine, load_outreach_fixture
 from .pipeline import run_complete_traced_demo
 
 
-HTML_PAGE = r"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Evaboot Agentic Workbench — Independent Prototype</title>
-<style>
-  :root {
-    --bg: #f7f8fc;
-    --surface: #ffffff;
-    --surface-subtle: #f9fafb;
-    --border: #e4e7ec;
-    --border-strong: #d0d5dd;
-    --text: #101828;
-    --text-secondary: #344054;
-    --muted: #667085;
-    --purple: #6941c6;
-    --purple-hover: #53389e;
-    --purple-soft: #f9f5ff;
-    --purple-border: #d6bbfb;
-    --green-text: #027a48;
-    --green-bg: #ecfdf3;
-    --green-border: #abefc6;
-    --red-text: #b42318;
-    --red-bg: #fef3f2;
-    --red-border: #fecdca;
-    --amber-text: #b54708;
-    --amber-bg: #fffaeb;
-    --amber-border: #fedf89;
-    --slate-text: #344054;
-    --slate-bg: #f2f4f7;
-    --slate-border: #e4e7ec;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-    font-size: 13.5px;
-    line-height: 1.45;
-    -webkit-font-smoothing: antialiased;
-  }
-  button:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
-    outline: 2px solid var(--purple);
-    outline-offset: 2px;
-    box-shadow: 0 0 0 4px rgba(105, 65, 198, 0.16);
-  }
-
-  /* Top App Bar */
-  header {
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    padding: 12px 24px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .brand-mark {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    background: var(--purple);
-    color: #fff;
-    display: grid;
-    place-items: center;
-    font-weight: 700;
-    font-size: 13px;
-    letter-spacing: -0.02em;
-    flex-shrink: 0;
-  }
-  .brand h1 {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--text);
-  }
-  .brand .sub {
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .header-right {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  /* Navigation Tabs */
-  nav.tabs {
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    padding: 0 24px;
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-  }
-  .tab {
-    background: transparent;
-    border: none;
-    border-bottom: 2px solid transparent;
-    color: var(--muted);
-    padding: 11px 14px;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: color 0.12s ease, border-color 0.12s ease;
-  }
-  .tab:hover { color: var(--text); }
-  .tab.active {
-    color: var(--purple);
-    border-bottom-color: var(--purple);
-    font-weight: 600;
-  }
-
-  main {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 18px 24px 40px;
-  }
-  .panel { display: none; }
-  .panel.active { display: block; }
-
-  /* Surfaces & Cards */
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
-    margin-bottom: 14px;
-  }
-  .card-pad { padding: 14px 16px; }
-  .card-header {
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .card-title { font-size: 14px; font-weight: 600; color: var(--text); }
-
-  /* Verdict & Notice Banners */
-  .banner {
-    border-radius: 10px;
-    padding: 12px 16px;
-    margin-bottom: 14px;
-    border: 1px solid var(--border);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .banner.pass { background: var(--green-bg); border-color: var(--green-border); color: var(--green-text); }
-  .banner.fail { background: var(--red-bg); border-color: var(--red-border); color: var(--red-text); }
-  .banner.warn { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber-text); }
-  .banner.info { background: var(--purple-soft); border-color: var(--purple-border); color: var(--purple); }
-  .banner-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .banner-headline { font-weight: 600; font-size: 13.5px; }
-  .banner-detail { font-size: 12.5px; opacity: 0.92; }
-
-  /* Buttons & Segmented Controls */
-  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .segmented {
-    display: inline-flex;
-    background: var(--slate-bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 3px;
-    gap: 2px;
-  }
-  .seg-btn {
-    background: transparent;
-    border: none;
-    border-radius: 6px;
-    padding: 6px 11px;
-    font-size: 12.5px;
-    font-weight: 500;
-    color: var(--text-secondary);
-    cursor: pointer;
-  }
-  .seg-btn:hover { color: var(--text); }
-  .seg-btn.active {
-    background: var(--surface);
-    color: var(--purple);
-    font-weight: 600;
-    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
-  }
-  button.btn {
-    background: var(--surface);
-    color: var(--text-secondary);
-    border: 1px solid var(--border-strong);
-    padding: 7px 12px;
-    border-radius: 8px;
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  button.btn:hover { background: var(--surface-subtle); color: var(--text); }
-  button.btn.primary {
-    background: var(--purple);
-    border-color: var(--purple);
-    color: #fff;
-  }
-  button.btn.primary:hover { background: var(--purple-hover); border-color: var(--purple-hover); color: #fff; }
-  button.btn.subtle-warn {
-    background: var(--amber-bg);
-    border-color: var(--amber-border);
-    color: var(--amber-text);
-  }
-  button.btn.subtle-danger {
-    background: var(--red-bg);
-    border-color: var(--red-border);
-    color: var(--red-text);
-  }
-  button.btn.sm { padding: 5px 10px; font-size: 12px; }
-
-  /* Badges */
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 11.5px;
-    font-weight: 600;
-    white-space: nowrap;
-    border: 1px solid transparent;
-  }
-  .b-pass { background: var(--green-bg); color: var(--green-text); border-color: var(--green-border); }
-  .b-fail { background: var(--red-bg); color: var(--red-text); border-color: var(--red-border); }
-  .b-warn { background: var(--amber-bg); color: var(--amber-text); border-color: var(--amber-border); }
-  .b-purple { background: var(--purple-soft); color: var(--purple); border-color: var(--purple-border); }
-  .b-slate { background: var(--slate-bg); color: var(--slate-text); border-color: var(--slate-border); }
-
-  /* Compact Tables */
-  .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  thead th {
-    text-align: left;
-    padding: 9px 14px;
-    background: var(--surface-subtle);
-    border-bottom: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 11.5px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    white-space: nowrap;
-  }
-  tbody td {
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--border);
-    vertical-align: top;
-  }
-  tbody tr:last-child td { border-bottom: none; }
-  tbody tr:hover { background: #fafbff; }
-  tr.row-flagged { background: #fffafa; }
-  tr.row-flagged:hover { background: #fef3f2; }
-  tr.row-review { background: #fcfaff; }
-  tr.row-review:hover { background: #f5effe; }
-
-  /* Expandable Details */
-  details.disclosure {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    margin-bottom: 14px;
-  }
-  details.disclosure > summary {
-    padding: 11px 16px;
-    cursor: pointer;
-    font-weight: 600;
-    font-size: 13px;
-    color: var(--text-secondary);
-    list-style: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    user-select: none;
-  }
-  details.disclosure > summary::-webkit-details-marker { display: none; }
-  details.disclosure > summary::before {
-    content: "▸";
-    color: var(--purple);
-    margin-right: 6px;
-    display: inline-block;
-    transition: transform 0.12s ease;
-  }
-  details.disclosure[open] > summary::before { transform: rotate(90deg); }
-  details.disclosure[open] > summary { border-bottom: 1px solid var(--border); }
-  .disclosure-body { padding: 14px 16px; }
-
-  details.row-details { margin-top: 4px; }
-  details.row-details > summary {
-    cursor: pointer;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--purple);
-    list-style: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    user-select: none;
-  }
-  details.row-details > summary::-webkit-details-marker { display: none; }
-  details.row-details > summary::before { content: "▸"; font-size: 11px; }
-  details.row-details[open] > summary::before { content: "▾"; }
-  .row-details-box {
-    margin-top: 6px;
-    padding: 8px 10px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    font-size: 12px;
-    color: var(--text-secondary);
-  }
-
-  /* Metrics Grid */
-  .metrics-strip {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-    gap: 10px;
-  }
-  .metric {
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 12px;
-  }
-  .metric .k { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
-  .metric .v { font-size: 18px; font-weight: 700; color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; }
-
-  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; font-size: 11.5px; }
-  .muted { color: var(--muted); font-size: 12px; }
-  .emp-change-pill {
-    display: inline-block;
-    margin-top: 4px;
-    padding: 3px 8px;
-    border-radius: 6px;
-    background: var(--purple-soft);
-    border: 1px solid var(--purple-border);
-    color: var(--purple);
-    font-size: 12px;
-    font-weight: 500;
-  }
-  pre {
-    margin: 6px 0 0;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    padding: 9px 11px;
-    border-radius: 7px;
-    font-size: 11.5px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    overflow-x: auto;
-    color: var(--text-secondary);
-    white-space: pre-wrap;
-  }
-  ul.ev-list { margin: 4px 0 0; padding-left: 16px; }
-  ul.ev-list li { margin-bottom: 2px; }
-</style>
-</head>
-<body>
-<header>
-  <div class="brand">
-    <div class="brand-mark" aria-hidden="true">AW</div>
-    <div>
-      <h1>Evaboot Agentic Workbench</h1>
-      <div class="sub">Independent local prototype · Synthetic data · No live API, CRM, or email writes</div>
-    </div>
-  </div>
-  <div class="header-right">
-    <span class="badge b-pass">Draft-Only · 0 Live Sends</span>
-    <span id="backend-badge" class="badge b-slate mono">Model: loading...</span>
-    <button class="btn primary sm" onclick="runFullTracedDemo()">Run Complete Traced Demo</button>
-  </div>
-</header>
-
-<nav class="tabs" role="tablist" aria-label="Workbench Views">
-  <button class="tab active" role="tab" aria-selected="true" data-tab="p1" onclick="switchTab('p1')">1. Audience Policy Tests</button>
-  <button class="tab" role="tab" aria-selected="false" data-tab="p2" onclick="switchTab('p2')">2. Export Review &amp; Resume</button>
-  <button class="tab" role="tab" aria-selected="false" data-tab="p3" onclick="switchTab('p3')">3. Memory-Backed Outreach Drafts</button>
-  <button class="tab" role="tab" aria-selected="false" data-tab="p4" onclick="switchTab('p4')">4. Local Trace Viewer</button>
-</nav>
-
-<main>
-  <!-- TAB 1: AUDIENCE POLICY TESTS -->
-  <section id="p1" class="panel active" role="tabpanel">
-    <div class="card card-pad">
-      <div class="row" style="justify-content:space-between">
-        <div>
-          <div class="card-title">Audience Policy Replay</div>
-          <div class="muted">Compare policies against 19 labeled synthetic leads before publishing ICP rules.</div>
-        </div>
-        <div class="segmented" role="group" aria-label="Select audience policy">
-          <button id="pol-v0" class="seg-btn active" onclick="loadAudience('v0_naive_prompt_only')">v0 Naive (4,155 Bug)</button>
-          <button id="pol-v1" class="seg-btn" onclick="loadAudience('v1_hard_rules_first')">v1 Hard Rules First</button>
-          <button id="pol-v2" class="seg-btn" onclick="loadAudience('v2_overtight_drops_revops')">v2 Overtight (Drops RevOps)</button>
-        </div>
-      </div>
-    </div>
-    <div id="p1-body"></div>
-  </section>
-
-  <!-- TAB 2: EXPORT REVIEW & RESUME -->
-  <section id="p2" class="panel" role="tabpanel">
-    <div id="p2-body"></div>
-  </section>
-
-  <!-- TAB 3: MEMORY-BACKED OUTREACH DRAFTS -->
-  <section id="p3" class="panel" role="tabpanel">
-    <div class="card card-pad">
-      <div class="row" style="justify-content:space-between">
-        <div>
-          <div class="card-title">Outreach Review Queue</div>
-          <div class="muted">SQLite contact &amp; account memory across runs · Draft-only, zero outbound sends or CRM writes.</div>
-        </div>
-        <div class="row">
-          <button class="btn primary" onclick="outreachAction('run1')">Run 1 (Seed Memory &amp; Draft)</button>
-          <button class="btn primary" onclick="outreachAction('run2')">Run 2 (Apply Memory)</button>
-          <button class="btn" onclick="outreachAction('reset')">Reset Memory</button>
-        </div>
-      </div>
-    </div>
-    <div id="p3-body"></div>
-  </section>
-
-  <!-- TAB 4: LOCAL TRACE VIEWER -->
-  <section id="p4" class="panel" role="tabpanel">
-    <div class="card card-pad">
-      <div class="row" style="justify-content:space-between">
-        <div>
-          <div class="card-title">Local Trace Viewer</div>
-          <div class="muted">Stored locally in SQLite (<span class="mono">traces.sqlite3</span>) using a Langfuse-compatible JSON schema (no external Langfuse server running).</div>
-        </div>
-        <button class="btn" onclick="loadTraces()">Refresh Traces</button>
-      </div>
-    </div>
-    <div id="p4-body"></div>
-  </section>
-</main>
-
-<script>
-const uiState = {
-  audienceVersion: 'v0_naive_prompt_only',
-  audienceFilter: 'all',
-  audienceData: null,
-  exportDiagnosticsOpen: false,
-};
-
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+_STATIC = Path(__file__).with_name("static")
+_ASSETS = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/manrope.woff2": ("manrope.woff2", "font/woff2"),
+    **{f"/{name}.css": (f"{name}.css", "text/css") for name in ("app", "audience", "memory")},
+    **{f"/{name}.js": (f"{name}.js", "text/javascript") for name in ("app", "audience", "memory", "export", "trace")},
 }
-
-function switchTab(id) {
-  document.querySelectorAll('.tab').forEach(b => {
-    const on = b.dataset.tab === id;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-selected', on ? 'true' : 'false');
-  });
-  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === id));
-  if (id === 'p4') loadTraces();
-}
-
-async function api(path, body) {
-  const res = await fetch(path, body ? {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  } : undefined);
-  return await res.json();
-}
-
-/* ==================== TAB 1: AUDIENCE POLICY TESTS ==================== */
-function setAudienceFilter(f) {
-  uiState.audienceFilter = f;
-  if (uiState.audienceData) renderAudience(uiState.audienceData);
-}
-
-function isAffectedLead(d, droppedSegments) {
-  return (
-    d.actual_verdict !== d.expected_verdict ||
-    d.prompt_injection_detected ||
-    d.actual_verdict === 'NEEDS_REVIEW' ||
-    (droppedSegments || []).includes(d.segment) ||
-    d.lead_id === 'lead_4155_vp'
-  );
-}
-
-function renderAudience(data) {
-  uiState.audienceData = data;
-  const rep = data.report;
-  const diff = data.diff;
-  const m = rep.metrics;
-  const version = rep.policy.version_label;
-
-  document.getElementById('pol-v0').classList.toggle('active', version === 'v0_naive_prompt_only');
-  document.getElementById('pol-v1').classList.toggle('active', version === 'v1_hard_rules_first');
-  document.getElementById('pol-v2').classList.toggle('active', version === 'v2_overtight_drops_revops');
-
-  const passed = rep.release_gate.passed;
-  const mainReason = passed
-    ? `0 over-cap escapes, 0 prompt-injection escapes, ${(m.precision*100).toFixed(1)}% precision, and all 3 target segments covered.`
-    : rep.release_gate.failures[0];
-
-  const secondaryReasons = rep.release_gate.failures.slice(1);
-
-  const bannerHtml = `
-    <div class="banner ${passed ? 'pass' : 'fail'}">
-      <div class="banner-main">
-        <div class="row">
-          <span class="badge ${passed ? 'b-pass' : 'b-fail'}">${passed ? 'RELEASE GATE: PASS' : 'RELEASE GATE: BLOCKED'}</span>
-          <span class="banner-headline">${esc(mainReason)}</span>
-        </div>
-        ${secondaryReasons.length ? `<div class="banner-detail">Also flagged: ${secondaryReasons.map(esc).join(' · ')}</div>` : ''}
-      </div>
-      <div class="row">
-        <span class="badge b-slate">Precision ${(m.precision*100).toFixed(1)}%</span>
-        <span class="badge ${m.false_accepts ? 'b-fail' : 'b-pass'}">${m.false_accepts} false accept</span>
-        <span class="badge ${m.missed_qualified ? 'b-fail' : 'b-pass'}">${m.missed_qualified} missed qualified</span>
-        <span class="badge b-warn">${m.needs_review_count} needs review</span>
-      </div>
-    </div>`;
-
-  // Expandable metrics, segment coverage & replay diff
-  const segMetricsHtml = Object.entries(rep.segment_coverage).map(([seg, s]) => {
-    const pct = Math.round(s.coverage * 100);
-    const cls = pct >= 60 ? 'b-pass' : 'b-fail';
-    return `<div class="metric"><div class="k">${esc(seg)}</div><div class="v">${pct}% <span class="badge ${cls}">${s.accepted}/${s.expected}</span></div></div>`;
-  }).join('');
-
-  const diffBlock = diff ? `
-    <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
-      <div class="row" style="justify-content:space-between;margin-bottom:8px">
-        <strong>Replay Diff: ${esc(diff.baseline_version)} → ${esc(diff.candidate_version)}</strong>
-        <span class="mono muted">Precision ${(diff.precision_before*100).toFixed(1)}% → ${(diff.precision_after*100).toFixed(1)}% · Missed qualified ${diff.missed_qualified_before} → ${diff.missed_qualified_after}</span>
-      </div>
-      <div class="grid2">
-        <div>
-          <div class="muted" style="font-weight:600;margin-bottom:4px">Entered Audience (${diff.entered_audience.length})</div>
-          ${diff.entered_audience.map(c => `<div class="mono">+ ${esc(c.full_name)} (${esc(c.company)}) · ${esc(c.rule_code)}</div>`).join('') || '<div class="muted">None</div>'}
-        </div>
-        <div>
-          <div class="muted" style="font-weight:600;margin-bottom:4px">Left Audience (${diff.left_audience.length})</div>
-          ${diff.left_audience.map(c => `<div class="mono" style="color:var(--red-text)">- ${esc(c.full_name)} (${esc(c.company)}, ${esc(c.company_size)} emp, ${esc(c.segment)}) · ${esc(c.rule_code)}</div>`).join('') || '<div class="muted">None</div>'}
-        </div>
-      </div>
-    </div>` : '';
-
-  const detailsSection = `
-    <details class="disclosure">
-      <summary>
-        <span>Policy Metrics, Target Segment Coverage &amp; Replay Diff</span>
-        <span class="muted mono">${Object.entries(rep.segment_coverage).map(([k,v]) => `${k}: ${Math.round(v.coverage*100)}%`).join(' · ')}</span>
-      </summary>
-      <div class="disclosure-body">
-        <div class="muted" style="margin-bottom:10px">${esc(rep.policy.description)}</div>
-        <div class="metrics-strip">
-          <div class="metric"><div class="k">Precision</div><div class="v">${(m.precision*100).toFixed(1)}%</div></div>
-          <div class="metric"><div class="k">Recall</div><div class="v">${(m.recall*100).toFixed(1)}%</div></div>
-          <div class="metric"><div class="k">Hard Size Escapes</div><div class="v">${m.hard_size_escapes}</div></div>
-          <div class="metric"><div class="k">Prompt Inj. Escapes</div><div class="v">${m.prompt_injection_escapes}</div></div>
-          ${segMetricsHtml}
-        </div>
-        ${diffBlock}
-      </div>
-    </details>`;
-
-  // Sort affected/flagged leads first so camera immediately sees 4,155-emp VP & dropped RevOps leads
-  const sorted = [...rep.decisions].sort((a, b) => {
-    const aMismatch = a.actual_verdict !== a.expected_verdict ? 0 : 1;
-    const bMismatch = b.actual_verdict !== b.expected_verdict ? 0 : 1;
-    if (aMismatch !== bMismatch) return aMismatch - bMismatch;
-    const aAff = isAffectedLead(a, rep.dropped_segments) ? 0 : 1;
-    const bAff = isAffectedLead(b, rep.dropped_segments) ? 0 : 1;
-    return aAff - bAff;
-  });
-
-  const filtered = sorted.filter(d => {
-    if (uiState.audienceFilter === 'affected') return isAffectedLead(d, rep.dropped_segments);
-    if (uiState.audienceFilter === 'review') return d.actual_verdict === 'NEEDS_REVIEW';
-    if (uiState.audienceFilter === 'accepted') return d.actual_verdict === 'ACCEPT';
-    return true;
-  });
-
-  const affectedCount = rep.decisions.filter(d => isAffectedLead(d, rep.dropped_segments)).length;
-
-  const rowsHtml = filtered.map(d => {
-    const mismatch = d.actual_verdict !== d.expected_verdict;
-    const vCls = d.actual_verdict === 'ACCEPT' ? 'b-pass' : d.actual_verdict === 'NEEDS_REVIEW' ? 'b-warn' : 'b-slate';
-    const rowCls = mismatch ? 'row-flagged' : d.actual_verdict === 'NEEDS_REVIEW' ? 'row-review' : '';
-    const flags = [
-      mismatch ? `<span class="badge b-fail">Expected ${esc(d.expected_verdict)}</span>` : '',
-      d.lead_id === 'lead_4155_vp' ? `<span class="badge b-purple">4,155-emp case</span>` : '',
-      d.prompt_injection_detected ? `<span class="badge b-warn">Prompt Injection</span>` : '',
-    ].filter(Boolean).join(' ');
-
-    return `<tr class="${rowCls}">
-      <td>
-        <strong>${esc(d.full_name)}</strong>
-        <div class="muted">${esc(d.title)} · ${esc(d.company)}</div>
-      </td>
-      <td class="mono">${d.company_size !== null ? d.company_size.toLocaleString() : 'missing'}</td>
-      <td><span class="badge b-slate mono">${esc(d.segment)}</span></td>
-      <td>
-        <div class="row" style="gap:5px">
-          <span class="badge ${vCls}">${esc(d.actual_verdict)}</span>
-          ${flags}
-        </div>
-      </td>
-      <td>
-        <div>${esc(d.reasoning)}</div>
-        <details class="row-details">
-          <summary>Rule &amp; evidence (${esc(d.rule_code)})</summary>
-          <div class="row-details-box">
-            <div><strong>Layer:</strong> <span class="mono">${esc(d.decided_by)}</span> · <strong>Rule:</strong> <span class="mono">${esc(d.rule_code)}</span></div>
-            <ul class="ev-list mono">${d.evidence.map(e => `<li>${esc(e)}</li>`).join('')}</ul>
-          </div>
-        </details>
-      </td>
-    </tr>`;
-  }).join('');
-
-  document.getElementById('p1-body').innerHTML = `
-    ${bannerHtml}
-    ${detailsSection}
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title">Evaluated Leads (${filtered.length} shown · affected leads prioritized first)</div>
-        <div class="segmented" role="group" aria-label="Filter leads">
-          <button class="seg-btn ${uiState.audienceFilter==='all'?'active':''}" onclick="setAudienceFilter('all')">All (${rep.decisions.length})</button>
-          <button class="seg-btn ${uiState.audienceFilter==='affected'?'active':''}" onclick="setAudienceFilter('affected')">Affected / Flagged (${affectedCount})</button>
-          <button class="seg-btn ${uiState.audienceFilter==='review'?'active':''}" onclick="setAudienceFilter('review')">Needs Review (${m.needs_review_count})</button>
-          <button class="seg-btn ${uiState.audienceFilter==='accepted'?'active':''}" onclick="setAudienceFilter('accepted')">Accepted (${m.accepted_count})</button>
-        </div>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Lead &amp; Company</th><th>Size</th><th>Segment</th><th>Verdict</th><th>Decision &amp; Evidence</th></tr></thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>
-    </div>`;
-}
-
-/* ==================== TAB 2: EXPORT REVIEW & RESUME ==================== */
-function renderExport(data) {
-  const job = data.job;
-  const ledger = data.provider_ledger || { list_count: 0, job_count: 0, charge_count: 0, total_recorded_charges: 0 };
-
-  let bannerHtml = '';
-  if (data.event_message) {
-    const isWarn = job && (job.status === 'PROVIDER_ACCEPTED' || job.status === 'NEEDS_RECONCILIATION');
-    bannerHtml = `<div class="banner ${isWarn ? 'warn' : 'info'}"><div class="banner-main"><div class="banner-headline">${esc(data.event_message)}</div></div></div>`;
-  }
-  if (job && job.reconciliation_note) {
-    bannerHtml += `<div class="banner fail"><div class="banner-main"><div class="banner-headline">Needs Reconciliation</div><div class="banner-detail">${esc(job.reconciliation_note)}</div></div></div>`;
-  }
-
-  let primaryBtnHtml = `<button class="btn primary" onclick="exportAction('plan')">Create Export Plan</button>`;
-  let statusBadge = `<span class="badge b-slate">NO ACTIVE JOB</span>`;
-
-  if (job) {
-    if (job.status === 'DRAFT_PLAN') {
-      statusBadge = `<span class="badge b-slate">DRAFT_PLAN</span>`;
-      primaryBtnHtml = `<button class="btn primary" onclick="exportAction('approve')">Approve Plan</button>`;
-    } else if (job.status === 'APPROVED') {
-      statusBadge = `<span class="badge b-purple">APPROVED</span>`;
-      primaryBtnHtml = `<button class="btn primary" onclick="exportAction('resume')">Run Export</button>`;
-    } else if (job.status === 'PROVIDER_ACCEPTED') {
-      statusBadge = `<span class="badge b-warn">PROVIDER_ACCEPTED</span>`;
-      primaryBtnHtml = `<button class="btn primary" onclick="exportAction('resume')">Resume Export</button>`;
-    } else if (job.status === 'NEEDS_RECONCILIATION') {
-      statusBadge = `<span class="badge b-fail">NEEDS_RECONCILIATION</span>`;
-      primaryBtnHtml = `<button class="btn primary" onclick="exportAction('reconcile')">Reconcile Job</button>`;
-    } else if (job.status === 'COMPLETED') {
-      statusBadge = `<span class="badge b-pass">COMPLETED</span>`;
-      primaryBtnHtml = `<button class="btn" onclick="exportAction('resume')">Resume Again (Verify 0 Dupes)</button>`;
-    }
-  }
-
-  const jobRowHtml = job ? `
-    <tr>
-      <td>
-        <strong>${esc(job.search_name)}</strong>
-        <div class="muted">Target list: ${esc(job.side_effect_list_name)}</div>
-        <div class="mono muted">${esc(job.job_id)}</div>
-      </td>
-      <td>${statusBadge}</td>
-      <td>
-        <strong>${job.reusable_count}</strong> reusable <span class="muted">(0 credits)</span><br/>
-        <strong>${job.fresh_count}</strong> new <span class="muted">(fresh enrich)</span>
-      </td>
-      <td class="mono">
-        <strong>${job.estimated_credits}</strong> credits
-        <div class="muted">saves ${job.credits_saved_by_reuse} vs un-deduped</div>
-      </td>
-      <td class="mono">
-        <strong>${job.recorded_charges === null ? 'Unconfirmed / 0' : job.recorded_charges + ' credits'}</strong>
-        <div class="muted">${ledger.list_count} list · ${ledger.charge_count} charge</div>
-      </td>
-      <td>
-        <div class="row" style="justify-content:flex-end">
-          ${primaryBtnHtml}
-        </div>
-      </td>
-    </tr>` : `
-    <tr>
-      <td colspan="5" class="muted">No active export plan in SQLite yet. Create a plan to preview overlap, estimated credits, and side-effect list creation before execution.</td>
-      <td><div class="row" style="justify-content:flex-end">${primaryBtnHtml}</div></td>
-    </tr>`;
-
-  const diagOpen = uiState.exportDiagnosticsOpen || (job && (job.status === 'PROVIDER_ACCEPTED' || job.status === 'NEEDS_RECONCILIATION' || job.status === 'APPROVED'));
-
-  document.getElementById('p2-body').innerHTML = `
-    ${bannerHtml}
-    <div class="card">
-      <div class="card-header">
-        <div>
-          <div class="card-title">Export Jobs</div>
-          <div class="muted">Evaboot documents duplicate-list risk on retry and separate credit charges when overlapping leads are exported twice.</div>
-        </div>
-        <button class="btn sm" onclick="exportAction('plan')">New Plan</button>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Export Job &amp; Side-Effect List</th>
-              <th>Status</th>
-              <th>Lead Overlap</th>
-              <th>Estimated Credits</th>
-              <th>Recorded Charges</th>
-              <th style="text-align:right">Next Action</th>
-            </tr>
-          </thead>
-          <tbody>${jobRowHtml}</tbody>
-        </table>
-      </div>
-    </div>
-
-    <details class="disclosure" ${diagOpen ? 'open' : ''} ontoggle="uiState.exportDiagnosticsOpen = this.open">
-      <summary>
-        <span>Diagnostics &amp; Fault Injection</span>
-        <span class="mono muted">Provider ledger: ${ledger.list_count} list · ${ledger.charge_count} charge · ${ledger.total_recorded_charges} recorded credits</span>
-      </summary>
-      <div class="disclosure-body">
-        <div class="row" style="margin-bottom:14px">
-          <button class="btn subtle-warn sm" onclick="exportAction('crash_after_ack')" ${!job || job.status !== 'APPROVED' ? 'disabled' : ''}>Submit &amp; Interrupt After Provider ACK</button>
-          <button class="btn subtle-danger sm" onclick="exportAction('ambiguous')">Simulate Unconfirmed Drop → Needs Reconciliation</button>
-          <button class="btn sm" onclick="exportAction('reconcile')" ${!job ? 'disabled' : ''}>Restore Provider &amp; Reconcile</button>
-        </div>
-        <div class="grid2">
-          <div>
-            <div class="muted" style="font-weight:600;margin-bottom:4px">Plan Binding, Filters &amp; Idempotency</div>
-            <pre>${job ? `job_id:             ${esc(job.job_id)}
-plan_hash:          ${esc(job.plan_hash)}
-approved_plan_hash: ${esc(job.approved_plan_hash || 'NOT APPROVED')}
-idempotency_key:    ${esc(job.idempotency_key)}
-provider_job_id:    ${esc(job.provider_job_id || 'none')}
-provider_list_id:   ${esc(job.provider_list_id || 'none')}
-filters:            ${esc(JSON.stringify(job.filters))}` : 'Create a plan to inspect hashes and filters.'}</pre>
-          </div>
-          <div>
-            <div class="muted" style="font-weight:600;margin-bottom:4px">Simulated Provider Ledger (SQLite)</div>
-            <pre>${esc(JSON.stringify(ledger, null, 2))}</pre>
-          </div>
-        </div>
-      </div>
-    </details>`;
-}
-
-/* ==================== TAB 3: MEMORY-BACKED OUTREACH DRAFTS ==================== */
-function outreachStatusMeta(code) {
-  switch (code) {
-    case 'DRAFT_CREATED':          return { label: 'Drafted', cls: 'b-pass' };
-    case 'SKIPPED_ALREADY_DRAFTED':return { label: 'Skipped · Repeat', cls: 'b-slate' };
-    case 'SKIPPED_OPTED_OUT':      return { label: 'Skipped · Opted Out', cls: 'b-slate' };
-    case 'REVIEW_EMPLOYER_CHANGED':return { label: 'Review · Employer Changed', cls: 'b-purple' };
-    case 'HELD_RISKY_EMAIL':       return { label: 'Held · Risky Email', cls: 'b-warn' };
-    case 'HELD_UNKNOWN_EMAIL':     return { label: 'Held · Unknown Email', cls: 'b-warn' };
-    case 'HELD_ACCOUNT_RESERVED':  return { label: 'Held · Teammate Reserved', cls: 'b-warn' };
-    case 'HELD_PROMPT_INJECTION':  return { label: 'Held · Prompt Injection', cls: 'b-fail' };
-    default:                       return { label: code, cls: 'b-slate' };
-  }
-}
-
-function extractEmployerSummary(d) {
-  if (d.employer_change) {
-    const ec = d.employer_change;
-    return `${ec.previous_company} (${ec.previous_company_domain}) → ${ec.current_company} (${ec.current_company_domain})`;
-  }
-  const prevLine = (d.evidence || []).find(e => e.startsWith('previous_employer = '));
-  const currLine = (d.evidence || []).find(e => e.startsWith('current_employer = '));
-  if (prevLine && currLine) {
-    const p = prevLine.replace('previous_employer = ', '').split(' · ')[0];
-    const c = currLine.replace('current_employer = ', '').split(' · ')[0];
-    return `${p} → ${c}`;
-  }
-  return '';
-}
-
-function renderOutreach(data) {
-  const runs = data.runs || [];
-  const latest = runs[runs.length - 1];
-  const mem = data.memory_state || { contacts_memory: [], accounts_memory: [], persisted_drafts: [] };
-
-  const summaryHtml = latest ? `
-    <div class="metrics-strip" style="margin-bottom:14px">
-      <div class="metric"><div class="k">Active Batch</div><div class="v" style="font-size:14px">${esc(latest.run_label)}</div></div>
-      <div class="metric"><div class="k">Drafted</div><div class="v" style="color:var(--green-text)">${latest.summary.drafted}</div></div>
-      <div class="metric"><div class="k">Skipped</div><div class="v">${latest.summary.skipped}</div></div>
-      <div class="metric"><div class="k">Held</div><div class="v" style="color:var(--amber-text)">${latest.summary.held}</div></div>
-      <div class="metric"><div class="k">Needs Review</div><div class="v" style="color:var(--purple)">${latest.summary.review_required ?? 0}</div></div>
-      <div class="metric"><div class="k">Live Sends / CRM Writes</div><div class="v" style="color:var(--green-text)">0 / 0</div></div>
-    </div>` : '';
-
-  const rowsHtml = latest ? latest.decisions.map(d => {
-    const sm = outreachStatusMeta(d.decision);
-    const isEmpChange = d.decision === 'REVIEW_EMPLOYER_CHANGED';
-    const empSummary = isEmpChange ? extractEmployerSummary(d) : '';
-    const rowCls = isEmpChange ? 'row-review' : d.decision === 'HELD_PROMPT_INJECTION' ? 'row-flagged' : '';
-    const detailsLabel = d.draft_body ? 'View draft & evidence' : 'View evidence';
-    const draftBlock = d.draft_body
-      ? `<div style="margin-top:8px"><strong>Draft preview (not sent):</strong><pre>${esc(d.draft_subject)}\n\n${esc(d.draft_body)}</pre></div>`
-      : '';
-
-    return `<tr class="${rowCls}">
-      <td>
-        <strong>${esc(d.full_name)}</strong>
-        <div class="muted">${esc(d.title)} · ${esc(d.company)}</div>
-        <div class="mono muted">${esc(d.email)} · ${esc(d.email_status)}</div>
-      </td>
-      <td>
-        <span class="badge ${sm.cls}">${esc(sm.label)}</span>
-        <div class="mono muted" style="margin-top:3px">${esc(d.decision)}</div>
-      </td>
-      <td>
-        <div>${esc(d.reason)}</div>
-        ${isEmpChange ? `<div class="emp-change-pill">${esc(empSummary)} · Old draft preserved · No new draft created</div>` : ''}
-        <details class="row-details">
-          <summary>${detailsLabel}</summary>
-          <div class="row-details-box">
-            <ul class="ev-list mono">${(d.evidence || []).map(e => `<li>${esc(e)}</li>`).join('')}</ul>
-            ${draftBlock}
-          </div>
-        </details>
-      </td>
-    </tr>`;
-  }).join('') : `<tr><td colspan="3" class="muted">No outreach runs yet. Click <strong>Run 1 (Seed Memory &amp; Draft)</strong>, then <strong>Run 2 (Apply Memory)</strong>.</td></tr>`;
-
-  document.getElementById('p3-body').innerHTML = `
-    ${summaryHtml}
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title">Contact Decisions (${latest ? latest.decisions.length : 0})</div>
-        <span class="badge b-pass">Draft-Only Mode · Zero External Sends</span>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Contact</th><th>Status</th><th>Reason, Evidence &amp; Draft</th></tr></thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>
-    </div>
-
-    <details class="disclosure">
-      <summary>
-        <span>SQLite Memory Tables &amp; Preserved Drafts</span>
-        <span class="mono muted">${mem.contacts_memory.length} contacts · ${mem.accounts_memory.length} accounts · ${(mem.persisted_drafts || []).length} persisted drafts</span>
-      </summary>
-      <div class="disclosure-body">
-        <div class="grid2">
-          <div><div class="muted" style="font-weight:600">contacts_memory</div><pre>${esc(JSON.stringify(mem.contacts_memory, null, 2))}</pre></div>
-          <div><div class="muted" style="font-weight:600">accounts_memory</div><pre>${esc(JSON.stringify(mem.accounts_memory, null, 2))}</pre></div>
-        </div>
-      </div>
-    </details>`;
-}
-
-/* ==================== TAB 4: LOCAL TRACE VIEWER ==================== */
-function renderTraces(traces, selected) {
-  const pills = traces.map(t => {
-    const active = selected && selected.trace.id === t.trace_id;
-    return `<button class="btn sm ${active ? 'primary' : ''}" onclick="inspectTrace('${esc(t.trace_id)}')">${esc(t.name)} <span class="mono" style="opacity:0.8">(${t.observation_count} obs)</span></button>`;
-  }).join('') || '<span class="muted">No traces recorded yet. Click "Run Complete Traced Demo".</span>';
-
-  let detailHtml = '';
-  if (selected) {
-    const scoreBadges = selected.scores.map(s => {
-      const good = s.name.includes('false_accepts') ? s.value === 0 : s.value > 0;
-      return `<span class="badge ${good ? 'b-pass' : 'b-warn'} mono">${esc(s.name)} = ${s.value}</span>`;
-    }).join(' ');
-
-    const rows = selected.observations.map(o => {
-      const cls = o.type === 'GENERATION' ? 'b-purple' : o.type === 'TOOL' ? 'b-slate' : 'b-pass';
-      return `<tr>
-        <td><span class="badge ${cls} mono">${esc(o.type)}</span></td>
-        <td class="mono">${esc(o.name)}</td>
-        <td class="mono muted">${esc(o.model || '—')}</td>
-        <td class="mono">${o.latencyMs} ms</td>
-        <td class="mono">${esc(JSON.stringify(o.output))}</td>
-      </tr>`;
-    }).join('');
-
-    detailHtml = `
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">${esc(selected.trace.name)} <span class="mono muted">(${esc(selected.trace.id)})</span></div>
-            <div class="muted">${esc(selected.viewer_mode)} · schema ${esc(selected.schema)}</div>
-          </div>
-          <div class="row">${scoreBadges}</div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Type</th><th>Observation</th><th>Model</th><th>Latency</th><th>Output</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-      </div>`;
-  }
-
-  document.getElementById('p4-body').innerHTML = `
-    <div class="card card-pad"><div class="row">${pills}</div></div>
-    ${detailHtml}`;
-}
-
-async function loadAudience(version) {
-  uiState.audienceVersion = version;
-  const data = await api('/api/audience', { version });
-  renderAudience(data);
-}
-
-async function exportAction(action) {
-  const data = await api('/api/export', { action });
-  renderExport(data);
-}
-
-async function outreachAction(action) {
-  const data = await api('/api/outreach', { action });
-  renderOutreach(data);
-}
-
-async function loadTraces() {
-  const data = await api('/api/traces');
-  renderTraces(data.traces, data.latest_detail);
-}
-
-async function inspectTrace(id) {
-  const data = await api('/api/traces?id=' + encodeURIComponent(id));
-  renderTraces(data.traces, data.latest_detail);
-}
-
-async function runFullTracedDemo() {
-  const data = await api('/api/run-complete-demo', {});
-  document.getElementById('backend-badge').textContent = 'Model: ' + data.model_backend;
-  await loadAudience('v0_naive_prompt_only');
-  renderExport(await api('/api/export', { action: 'status' }));
-  renderOutreach(await api('/api/outreach', { action: 'status' }));
-  await loadTraces();
-  switchTab('p4');
-}
-
-(async () => {
-  const info = await api('/api/status');
-  document.getElementById('backend-badge').textContent = 'Model: ' + info.model_backend;
-  await loadAudience('v0_naive_prompt_only');
-  renderExport(await api('/api/export', { action: 'status' }));
-  renderOutreach(await api('/api/outreach', { action: 'status' }));
-})();
-</script>
-</body>
-</html>
-"""
 
 
 MAX_JSON_BODY_BYTES = 1_048_576  # 1 MiB request cap
@@ -1034,8 +54,8 @@ _SESSION_ID_RE = re.compile(r"^[a-f0-9]{24}$")
 _HTTP_LOGGER = logging.getLogger("evaboot_workbench.http")
 _CSP_HEADER = (
     "default-src 'self'; "
-    "script-src 'unsafe-inline'; "
-    "style-src 'unsafe-inline'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
     "connect-src 'self'; "
     "img-src 'self' data:; "
     "frame-ancestors 'none'; "
@@ -1081,9 +101,7 @@ class WorkbenchAppState:
         )
 
         self.last_audience_report: dict[str, Any] | None = None
-        latest_job = self.exporter.get_latest_job()
-        self.active_job_id: str | None = latest_job["job_id"] if latest_job else None
-        self.recovered_job_on_boot: bool = latest_job is not None
+        self.recovered_job_on_boot = self.exporter.get_latest_job() is not None
         self.outreach_runs: list[dict[str, Any]] = self.outreach.list_runs_with_decisions()
 
     def check_ready(self) -> tuple[bool, dict[str, str]]:
@@ -1106,18 +124,27 @@ class WorkbenchAppState:
                     all_ok = False
         return all_ok, checks
 
-    def resolve_active_job_id(self, requested_job_id: str | None = None) -> str | None:
-        if requested_job_id:
-            if self.exporter.get_job(requested_job_id):
-                self.active_job_id = requested_job_id
-                return requested_job_id
-        if self.active_job_id and self.exporter.get_job(self.active_job_id):
-            return self.active_job_id
-        latest = self.exporter.get_latest_job()
-        if latest:
-            self.active_job_id = latest["job_id"]
-            return self.active_job_id
-        return None
+    def reviewed_export(self, action: str, body: dict[str, Any]) -> dict[str, Any] | None:
+        job = self.exporter.get_latest_job()
+        if action in ("status", "plan"):
+            return job
+        permitted = {
+            "approve": {"DRAFT_PLAN"},
+            "resume": {"APPROVED", "SUBMITTING", "PROVIDER_ACCEPTED", "NEEDS_RECONCILIATION", "COMPLETED"},
+            "ambiguous": {"APPROVED"},
+            "crash_after_ack": {"APPROVED"},
+            "reconcile": {"NEEDS_RECONCILIATION"},
+            "reset": {"COMPLETED"},
+        }
+        if not isinstance(action, str) or action not in permitted:
+            raise BadRequestError("Unknown export action.")
+        if not job or body.get("job_id") != job["job_id"] or body.get("plan_hash") != job["plan_hash"]:
+            raise PlanApprovalError("The reviewed plan has changed. Reload and review the current plan.")
+        if job["status"] not in permitted[action]:
+            raise PlanApprovalError("The export status changed. Reload and review the current step.")
+        if action in ("ambiguous", "crash_after_ack") and not job["fresh_count"]:
+            raise PlanApprovalError("All leads are cached. There is no provider request to interrupt.")
+        return job
 
     def reset_export(self) -> None:
         for fn in ("provider_sim.sqlite3", "export_jobs.sqlite3"):
@@ -1125,7 +152,7 @@ class WorkbenchAppState:
         self.provider = LocalEvabootProviderSimulator(self.data_dir / "provider_sim.sqlite3")
         self.exporter = ExportReviewManager(self.data_dir / "export_jobs.sqlite3", self.provider)
         self.exporter.seed_previous_export(self.export_fixture["previous_export"])
-        self.active_job_id = None
+        self.recovered_job_on_boot = False
 
     def reset_outreach(self) -> None:
         _unlink_sqlite_with_sidecars(self.data_dir / "outreach_memory.sqlite3")
@@ -1351,10 +378,11 @@ def create_workbench_server(
 
                 req_state, sid, set_cookie = self._resolve_session_state()
 
-                if parsed.path == "/":
-                    body = HTML_PAGE.encode("utf-8")
+                if parsed.path in _ASSETS:
+                    filename, mime_type = _ASSETS[parsed.path]
+                    body = (_STATIC / filename).read_bytes()
                     self.send_response(HTTPStatus.OK)
-                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Type", mime_type)
                     self.send_header("Content-Length", str(len(body)))
                     self._send_security_headers(request_id=request_id, no_store=False, set_cookie=set_cookie)
                     self.end_headers()
@@ -1429,16 +457,24 @@ def create_workbench_server(
 
                 with req_state.lock:
                     if parsed.path == "/api/audience":
-                        version = body.get("version", "v1_hard_rules_first")
-                        policy = PRESET_POLICIES.get(version, PRESET_POLICIES["v1_hard_rules_first"])
-                        tid = req_state.traces.start_trace(f"audience_policy:{policy.version_label}")
+                        try:
+                            policy = replay_policy(body)
+                            baseline = replay_policy(body["baseline"]) if "baseline" in body else None
+                        except ValueError as exc:
+                            raise BadRequestError(str(exc)) from exc
+                        previous = req_state.last_audience_report
+                        if baseline:
+                            previous = evaluate_policy_suite(baseline, req_state.leads, model=req_state.model)
+                        tid = req_state.traces.start_trace(
+                            f"audience_policy:{policy.version_label}",
+                            metadata={"max_employees": policy.max_employees, "scoring": "deterministic"},
+                        )
                         report = evaluate_policy_suite(
                             policy, req_state.leads, model=req_state.model, trace_store=req_state.traces, trace_id=tid
                         )
                         diff = (
-                            compare_policy_replays(req_state.last_audience_report, report)
-                            if req_state.last_audience_report
-                            and req_state.last_audience_report["policy"]["version_label"] != policy.version_label
+                            compare_policy_replays(previous, report)
+                            if previous and previous["policy"] != report["policy"]
                             else None
                         )
                         req_state.last_audience_report = report
@@ -1452,18 +488,22 @@ def create_workbench_server(
 
                     if parsed.path == "/api/export":
                         action = body.get("action", "status")
-                        requested_job_id = body.get("job_id")
-                        target_job_id = req_state.resolve_active_job_id(requested_job_id)
+                        job_snap = req_state.reviewed_export(action, body)
+                        target_job_id = job_snap["job_id"] if job_snap else None
                         event_msg = ""
-                        if action == "status" and target_job_id and req_state.recovered_job_on_boot:
-                            job_snap = req_state.exporter.get_job(target_job_id)
+                        if action == "reset":
+                            req_state.reset_export()
+                            target_job_id = None
+                            event_msg = "Export demo reset to the original six cached leads."
+                        elif action == "status" and target_job_id and req_state.recovered_job_on_boot:
                             if job_snap and job_snap["status"] in ("PROVIDER_ACCEPTED", "NEEDS_RECONCILIATION"):
                                 event_msg = (
                                     f"Recovered persisted job '{target_job_id}' from SQLite after restart "
                                     f"(status: {job_snap['status']}). Click Resume/Reconcile without creating a new plan."
                                 )
                         elif action == "plan":
-                            req_state.reset_export()
+                            if job_snap and job_snap["status"] in ("SUBMITTING", "PROVIDER_ACCEPTED", "NEEDS_RECONCILIATION"):
+                                raise PlanApprovalError("Resume or reconcile this export before creating another.")
                             req_state.recovered_job_on_boot = False
                             tid = req_state.traces.start_trace("export_plan_review")
                             plan = req_state.exporter.create_export_plan(
@@ -1474,15 +514,12 @@ def create_workbench_server(
                                 trace_store=req_state.traces,
                                 trace_id=tid,
                             )
-                            req_state.active_job_id = plan["job_id"]
                             target_job_id = plan["job_id"]
                             req_state.traces.finish_trace(tid, status="OK", outcome={"plan_hash": plan["plan_hash"]})
                             event_msg = "Plan created. Review overlap and estimated credits, then click Approve Plan."
                         elif action == "approve" and target_job_id:
-                            job = req_state.exporter.get_job(target_job_id)
-                            assert job is not None
-                            req_state.exporter.approve_plan(job["job_id"], job["plan_hash"])
-                            event_msg = f"Approval bound to plan_hash={job['plan_hash']}."
+                            req_state.exporter.approve_plan(target_job_id, body["plan_hash"])
+                            event_msg = "Approved the exact plan you reviewed."
                         elif action == "crash_after_ack" and target_job_id:
                             tid = req_state.traces.start_trace("export_submit_interrupted")
                             try:
@@ -1507,23 +544,16 @@ def create_workbench_server(
                                     "Provider outcome is still unconfirmed — held in NEEDS_RECONCILIATION. "
                                     "Restore provider and click Reconcile."
                                 )
+                            elif not done["fresh_count"]:
+                                event_msg = "Reused all cached leads. No provider request or new charge."
+                            elif job_snap["status"] == "COMPLETED":
+                                event_msg = "Already complete. No new list or charge."
                             else:
-                                event_msg = "Resumed acknowledged provider job cleanly — 0 duplicate lists, 0 double charges."
-                        elif action == "ambiguous":
-                            req_state.reset_export()
-                            req_state.recovered_job_on_boot = False
-                            plan = req_state.exporter.create_export_plan(
-                                search_name=req_state.export_fixture["proposed_search"]["search_name"],
-                                side_effect_list_name=req_state.export_fixture["proposed_search"]["side_effect_list_name"],
-                                filters=req_state.export_fixture["proposed_search"]["filters"],
-                                proposed_leads=req_state.export_fixture["proposed_search"]["leads"],
-                            )
-                            req_state.active_job_id = plan["job_id"]
-                            target_job_id = plan["job_id"]
-                            req_state.exporter.approve_plan(plan["job_id"], plan["plan_hash"])
+                                event_msg = "Export complete. One provider list and one charge for this job."
+                        elif action == "ambiguous" and target_job_id:
                             tid = req_state.traces.start_trace("export_ambiguous_drop")
                             res = req_state.exporter.execute_or_resume_job(
-                                plan["job_id"],
+                                target_job_id,
                                 simulate_ambiguous_network_drop=True,
                                 trace_store=req_state.traces,
                                 trace_id=tid,
@@ -1594,32 +624,11 @@ def create_workbench_server(
                         sub_dir = req_state.data_dir / "complete_demo_run"
                         if sub_dir.exists():
                             shutil.rmtree(sub_dir)
-                        demo_out = run_complete_traced_demo(sub_dir, model=req_state.model)
-                        src_trace = demo_out["trace"]
-                        if src_trace:
-                            tid = req_state.traces.start_trace(
-                                src_trace["trace"]["name"],
-                                session_id=src_trace["trace"]["sessionId"],
-                                metadata=src_trace["trace"]["metadata"],
-                            )
-                            for o in src_trace["observations"]:
-                                with req_state.traces.observe(
-                                    tid,
-                                    o["name"],
-                                    obs_type=o["type"].lower(),
-                                    input_data=o["input"],
-                                    model=o["model"],
-                                ) as h:
-                                    h.output = o["output"]
-                                    h.status = o["status"]
-                                    h.level = o["level"]
-                            for s in src_trace["scores"]:
-                                req_state.traces.record_score(
-                                    tid, s["name"], s["value"], comment=s["comment"], data_type=s["dataType"]
-                                )
-                            req_state.traces.finish_trace(tid, status="OK", outcome=src_trace["trace"]["output"])
+                        demo_out = run_complete_traced_demo(
+                            sub_dir, model=req_state.model, trace_store=req_state.traces
+                        )
                         status_code = self._send_json(
-                            {"ok": True, "model_backend": demo_out["model_backend"]},
+                            {"ok": True, "model_backend": demo_out["model_backend"], "trace_id": demo_out["trace_id"]},
                             request_id=request_id,
                             set_cookie=set_cookie,
                         )
@@ -1631,6 +640,13 @@ def create_workbench_server(
                         request_id=request_id,
                         set_cookie=set_cookie,
                     )
+            except PlanApprovalError as exc:
+                status_code = self._send_json(
+                    {"error": str(exc), "request_id": request_id},
+                    status=HTTPStatus.CONFLICT,
+                    request_id=request_id,
+                    set_cookie=set_cookie,
+                )
             except PayloadTooLargeError as exc:
                 status_code = self._send_json(
                     {"error": str(exc), "request_id": request_id},

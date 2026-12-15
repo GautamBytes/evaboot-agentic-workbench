@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Evaboot Agentic Workbench</title>
+    <link rel="icon" href="data:," />
+    <link rel="preload" href="/manrope.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/audience.css" />
+    <link rel="stylesheet" href="/memory.css" />
+    <script defer src="/audience.js"></script>
+    <script defer src="/memory.js"></script>
+    <script defer src="/export.js"></script>
+    <script defer src="/trace.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="shell">
+        <div class="brand">
+          <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="none">
+            <rect width="32" height="32" fill="#5824e8" rx="10" />
+            <path
+              d="M8 11h16l-2 12H10zM9 12l7 6 7-6M12 8h8"
+              stroke="white"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+              stroke-width="2"
+            /></svg
+          >Evaboot <small>Lab</small>
+        </div>
+        <nav aria-label="Workbench">
+          <button data-tab="p1" aria-current="page">Audience</button>
+          <button data-tab="p2">Exports</button>
+          <button data-tab="p3">Outreach</button>
+          <button data-tab="p4">Traces</button>
+        </nav>
+        <button class="btn" id="run-all"><span aria-hidden="true">▷</span> Run all checks</button>
+      </div>
+    </header>
+    <main class="shell">
+      <div role="alert" id="error" hidden></div>
+      <section id="p1">Checking sample leads…</section>
+      <section id="p2" hidden></section>
+      <section id="p3" hidden></section>
+      <section id="p4" hidden></section>
+      <footer>
+        Independent prototype <span>·</span> Synthetic data <span>·</span> No live sends <span>·</span>
+        <span id="engine">Local simulation</span>
+      </footer>
+    </main>
+  </body>
+</html>

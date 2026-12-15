@@ -131,6 +131,7 @@ class LocalEvabootProviderSimulator:
             raise ProviderUnreachableError("Provider simulator is temporarily unreachable.")
 
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             existing = conn.execute(
                 "SELECT * FROM provider_jobs WHERE idempotency_key = ?",
                 (idempotency_key,),
@@ -378,55 +379,65 @@ class ExportReviewManager:
         handle = ctx.__enter__() if ctx else None
         try:
             with self._connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                pending = conn.execute(
+                    "SELECT 1 FROM export_jobs WHERE status IN "
+                    "('SUBMITTING', 'PROVIDER_ACCEPTED', 'NEEDS_RECONCILIATION') LIMIT 1"
+                ).fetchone()
+                if pending:
+                    raise PlanApprovalError("Resume or reconcile the current export before creating another.")
+                conn.execute(
+                    "UPDATE export_jobs SET status = 'SUPERSEDED' "
+                    "WHERE status IN ('DRAFT_PLAN', 'APPROVED')"
+                )
                 cached = {
                     row["linkedin_url"]: dict(row)
                     for row in conn.execute("SELECT * FROM exported_leads_cache").fetchall()
                 }
 
-            reusable: list[dict[str, Any]] = []
-            fresh: list[dict[str, Any]] = []
-            seen: set[str] = set()
-            for lead in proposed_leads:
-                norm = normalize_linkedin_url(lead["linkedin_url"])
-                if norm in seen:
-                    continue
-                seen.add(norm)
-                if norm in cached:
-                    reusable.append(
-                        {
-                            "linkedin_url": norm,
-                            "full_name": lead["full_name"],
-                            "company": lead["company"],
-                            "reused_from_export": cached[norm]["source_export_id"],
-                            "cached_email": cached[norm]["email"],
-                        }
-                    )
-                else:
-                    fresh.append(
-                        {
-                            "linkedin_url": norm,
-                            "full_name": lead["full_name"],
-                            "title": lead.get("title", ""),
-                            "company": lead["company"],
-                        }
-                    )
+                reusable: list[dict[str, Any]] = []
+                fresh: list[dict[str, Any]] = []
+                seen: set[str] = set()
+                for lead in proposed_leads:
+                    norm = normalize_linkedin_url(lead["linkedin_url"])
+                    if norm in seen:
+                        continue
+                    seen.add(norm)
+                    if norm in cached:
+                        reusable.append(
+                            {
+                                "linkedin_url": norm,
+                                "full_name": lead["full_name"],
+                                "company": lead["company"],
+                                "reused_from_export": cached[norm]["source_export_id"],
+                                "cached_email": cached[norm]["email"],
+                            }
+                        )
+                    else:
+                        fresh.append(
+                            {
+                                "linkedin_url": norm,
+                                "full_name": lead["full_name"],
+                                "title": lead.get("title", ""),
+                                "company": lead["company"],
+                            }
+                        )
 
-            estimated_credits = len(fresh)
-            independent_would_charge = len(reusable) + len(fresh)
-            plan_basis = {
-                "search_name": search_name,
-                "side_effect_list_name": side_effect_list_name,
-                "filters": filters,
-                "reusable_urls": sorted(r["linkedin_url"] for r in reusable),
-                "fresh_urls": sorted(f["linkedin_url"] for f in fresh),
-                "estimated_credits": estimated_credits,
-            }
-            plan_hash = compute_plan_hash(plan_basis)
-            job_id = f"job_{uuid.uuid4().hex[:10]}"
-            idempotency_key = f"idem_{plan_hash}_{uuid.uuid4().hex[:6]}"
-            now = utc_now_iso()
+                estimated_credits = len(fresh)
+                independent_would_charge = len(reusable) + len(fresh)
+                plan_basis = {
+                    "search_name": search_name,
+                    "side_effect_list_name": side_effect_list_name,
+                    "filters": filters,
+                    "reusable_urls": sorted(r["linkedin_url"] for r in reusable),
+                    "fresh_urls": sorted(f["linkedin_url"] for f in fresh),
+                    "estimated_credits": estimated_credits,
+                }
+                plan_hash = compute_plan_hash(plan_basis)
+                job_id = f"job_{uuid.uuid4().hex[:10]}"
+                idempotency_key = f"idem_{plan_hash}_{uuid.uuid4().hex[:6]}"
+                now = utc_now_iso()
 
-            with self._connect() as conn:
                 conn.execute(
                     """
                     INSERT INTO export_jobs (
@@ -478,14 +489,16 @@ class ExportReviewManager:
                 f"Plan hash mismatch: expected '{expected_plan_hash}', stored '{job['plan_hash']}'."
             )
         with self._connect() as conn:
-            conn.execute(
+            changed = conn.execute(
                 """
                 UPDATE export_jobs
                 SET approved_plan_hash = ?, status = 'APPROVED', updated_at = ?
-                WHERE job_id = ?
+                WHERE job_id = ? AND plan_hash = ? AND status = 'DRAFT_PLAN'
                 """,
-                (expected_plan_hash, utc_now_iso(), job_id),
+                (expected_plan_hash, utc_now_iso(), job_id, expected_plan_hash),
             )
+            if changed.rowcount != 1:
+                raise PlanApprovalError("This plan is no longer awaiting approval.")
         updated = self.get_job(job_id)
         assert updated is not None
         return updated
@@ -504,6 +517,8 @@ class ExportReviewManager:
         job = self.get_job(job_id)
         if not job:
             raise PlanApprovalError(f"Export job '{job_id}' not found.")
+        if job["status"] == "SUPERSEDED":
+            raise PlanApprovalError("The reviewed plan was replaced. Refresh before continuing.")
         if not job["approved_plan_hash"] or job["approved_plan_hash"] != job["plan_hash"]:
             raise PlanApprovalError("Export plan is not approved or was modified after approval.")
         if expected_plan_hash is not None and expected_plan_hash != job["approved_plan_hash"]:
@@ -540,10 +555,25 @@ class ExportReviewManager:
             # and aren't in an unconfirmed SUBMITTING/NEEDS_RECONCILIATION state.
             if job["status"] == "APPROVED":
                 with self._connect() as conn:
-                    conn.execute(
-                        "UPDATE export_jobs SET status = 'SUBMITTING', updated_at = ? WHERE job_id = ?",
+                    changed = conn.execute(
+                        """
+                        UPDATE export_jobs SET
+                            status = CASE WHEN estimated_credits = 0 THEN 'COMPLETED' ELSE 'SUBMITTING' END,
+                            recorded_charges = CASE WHEN estimated_credits = 0 THEN 0 ELSE NULL END,
+                            updated_at = ?
+                        WHERE job_id = ? AND status = 'APPROVED' AND approved_plan_hash = plan_hash
+                        """,
                         (utc_now_iso(), job_id),
                     )
+                    if changed.rowcount != 1:
+                        raise PlanApprovalError("The job changed. Reload to see its current status.")
+
+                if not job["fresh_count"]:
+                    if handle:
+                        handle.output = {"status": "COMPLETED", "recorded_charges": 0, "cache_only": True}
+                    completed = self.get_job(job_id)
+                    assert completed is not None
+                    return completed
 
                 if simulate_ambiguous_network_drop:
                     # Provider accepts the request on its side, then connection drops before client
@@ -704,14 +734,17 @@ class ExportReviewManager:
                 }
             if trace_store and trace_id:
                 ledger = self.provider.inspect_ledger()
+                key = completed["idempotency_key"]
+                list_count = sum(entry["idempotency_key"] == key for entry in ledger["lists"])
+                charges = [entry for entry in ledger["charges"] if entry["idempotency_key"] == key]
                 trace_store.record_score(
                     trace_id,
                     "export.no_duplicate_list_or_double_charge",
-                    1.0 if (ledger["list_count"] == 1 and ledger["charge_count"] == 1) else 0.0,
+                    float(list_count == 1 and len(charges) == 1),
                     data_type="BOOLEAN",
                     comment=(
-                        f"lists={ledger['list_count']}, charges={ledger['charge_count']}, "
-                        f"recorded_credits={ledger['total_recorded_charges']} (reused {len(completed['reusable_leads'])} leads)"
+                        f"lists={list_count}, charges={len(charges)}, "
+                        f"recorded_credits={completed['recorded_charges']} (reused {len(completed['reusable_leads'])} leads)"
                     ),
                 )
             return completed

@@ -72,3 +72,51 @@ def test_catches_prompt_injection_and_routes_missing_or_conflicting_facts_to_nee
     assert by_id["lead_revops_01"]["actual_verdict"] == "ACCEPT"
     assert by_id["lead_revops_01"]["decided_by"] == "model_with_evidence"
     assert len(by_id["lead_revops_01"]["evidence"]) >= 2
+
+
+def test_replay_uses_visible_baseline_and_compares_caps_on_fixed_labels(tmp_path):
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+
+    import pytest
+
+    from evaboot_workbench.web_app import create_workbench_server
+
+    server, _ = create_workbench_server(host="127.0.0.1", port=0, data_dir=tmp_path)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    def replay(**fields):
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{server.server_port}/api/audience",
+            data=json.dumps(fields).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return json.load(response)
+
+    try:
+        first = replay(version=POLICY_V1_GUARDED.version_label)
+        replay(version=POLICY_V0_NAIVE.version_label)
+        second = replay(
+            version=POLICY_V1_GUARDED.version_label,
+            max_employees=200,
+            baseline={"version": POLICY_V1_GUARDED.version_label, "max_employees": 1000},
+        )
+        assert second["report"]["policy"]["max_employees"] == 200
+        assert second["diff"]["precision_before"] == first["report"]["metrics"]["precision"]
+        assert second["diff"]["baseline_max_employees"] == 1000
+        assert second["diff"]["left_audience"]
+        assert second["report"]["metrics"]["missed_qualified"] > 0
+        assert first["report"]["policy"]["max_employees"] == POLICY_V1_GUARDED.max_employees == 1000
+        for invalid in ({"max_employees": True}, {"max_employees": 19}, {"max_employees": "200"},
+                        {"version": []}, {"version": "missing"}, {"baseline": 1}):
+            with pytest.raises(urllib.error.HTTPError) as error:
+                replay(**invalid)
+            assert error.value.code == 400
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)

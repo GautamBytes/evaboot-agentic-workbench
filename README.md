@@ -1,91 +1,55 @@
 # Evaboot Agentic Workbench
 
-This is an independent Python prototype I built around the real failure modes that show up when you put AI SDRs and MCP agents in front of Sales Navigator and outbound outreach.
+Three independent Python experiments for reviewing sales automation. Each uses its own synthetic dataset. SQLite stores export attempts, contact memory and traces. Everything runs locally by default. No LinkedIn, CRM, Evaboot or email account is required, and there is no sending endpoint.
 
-Everything runs locally with zero third-party runtime dependencies (just Python 3.11+ stdlib and SQLite). All lead data is synthetic, outreach is strictly draft-only, and nothing touches live Evaboot APIs, LinkedIn, email providers, or a CRM.
+## Run
 
-## Try it in 30 seconds
+Use Python 3.11+ and a virtual environment. The application uses the standard library. The development extra installs pytest.
 
-```bash
-pip install -e ".[dev]"
+```sh
+python -m pip install -e ".[dev]"
 evaboot-workbench serve --port 8787
 ```
 
-Open `http://127.0.0.1:8787` to click through all three screens and the local trace viewer.
+Open [the workbench](http://127.0.0.1:8787). Use the same `--data-dir` for restart tests. Add `--session-isolated` to separate browser sessions. The server is intended for local use. The [Manrope font and license](src/evaboot_workbench/static/Manrope-LICENSE.txt) are bundled.
 
-If you prefer the terminal:
+## 1. Audience policy tests
 
-```bash
-# Run all 17 tests (policy gates, process-restart recovery, opt-out precedence, HTTP hardening)
-pytest -v
+[Evaboot described](https://evaboot.com/blog/what-is-an-ai-sdr) a VP at a 4,155-person company passing a 1,000-employee limit. V0 reproduces this failure. V1 checks hard constraints before scoring titles. On 19 labeled leads, it keeps all 10 qualified buyers with one false accept. V2 removes that error but misses every RevOps buyer, so the gate blocks it despite 100% precision.
 
-# Run the Audience Policy CI gate (exits 0 only if v0 blocks, v1 passes, and v2 blocks)
+Change **Max employees** and select **Replay** to compare against the previous visible policy. The labels remain fixed to the original 20–1,000 range. Expand a lead for its evidence and the release criteria for exact thresholds. Qualification always uses deterministic simulation.
+
+![Audience coverage](docs/screenshots/1-audience-policy.png)
+
+## 2. Export review and recovery
+
+In **Exports**, create and approve a plan. Six of ten leads are reusable. The remaining four require four simulated credits. The server checks the reviewed job ID and plan hash on every approval and execution. An outdated tab receives HTTP 409.
+
+Choose **Interrupt after acceptance**, reload, then **Resume export** and **Verify retry**. The provider ledger should still show one list and one charge. **New plan** preserves history and reuses all ten leads. For a separate recovery case, reset the completed export demo under **Plan history & provider ledger**, create and approve a fresh plan, then choose **Lose confirmation** and **Restore and reconcile**.
+
+![Recovered export](docs/screenshots/2-export-review-resume.png)
+
+## 3. Outreach memory
+
+Run both batches. Jonas moved from TraceDock to SignalPeak, so his previous draft stays attached to his old employer. Diego remains opted out. Maya is a repeat. Elena gets an unsent draft with the supporting profile text highlighted. The queue also holds risky addresses, unknown addresses, teammate reservations and instruction overrides.
+
+Local templates generate drafts by default. With Ollama running locally, pass `--ollama-model <model>` to try model-written drafts with a template fallback. The decision evidence records which backend produced each draft.
+
+![Contact history](docs/screenshots/3-outreach-memory.png)
+
+## Observability and verification
+
+**Run all checks** runs the three fixture scenarios against separate demo state and opens that exact trace. Select a stage or search for a lead such as `4155`. Expand the event for its inputs and outputs. The simulation preserves parent IDs and timings measured during execution. Timings are local processing times, not remote inference latency.
+
+![Execution timeline](docs/screenshots/4-timeline.png)
+
+```sh
+pytest -q
 evaboot-workbench eval-gate --strict-suite
-
-# Run the complete 3-part traced demo and export a Langfuse-compatible JSON trace
 evaboot-workbench demo
 ```
 
-## Why these three workflows
-
-Evaboot already ships natural-language lead search, ICP scoring, recurring exports, email verification, and human-approved SDR sequences. Once an agent starts driving those loops automatically, sales teams immediately run into three trust questions:
-
-1. Did the agent pick the right people, and did my last prompt edit quietly break a segment?
-2. If a slow export drops halfway through, will a retry charge twice or spin up a duplicate list?
-3. Across runs, does the SDR actually remember opt-outs, prior drafts, teammate-owned accounts, and contacts who changed jobs?
-
-Each tab in this workbench tackles one of those questions end to end.
-
-### 1. Audience Policy Tests
-
-Evaboot wrote about a real failure from their own AI SDR testing where a VP at a 4,155-person company scored as a fit even though the ICP capped company size at 1,000.
-
-Instead of trusting a prompt to obey hard constraints, this engine runs deterministic checks first (company size bounds, excluded industries, missing or conflicting size data, and scraped-bio prompt injections). Only genuinely ambiguous titles, like `Head of Revenue Architecture` or `GTM Systems Lead`, go to the model, and the model has to cite profile evidence quotes. Anything missing verifiable facts goes to `NEEDS_REVIEW`.
-
-When you edit rules, the engine replays old vs. new policies against the same 19 labeled leads. That catches both the 4,155-person failure (`v0`) and a sneaky regression (`v2`) where overall precision jumps to `100%` only because the policy quietly dropped 100% of the `revops_gtm` segment.
-
-![Audience Policy Tests](docs/screenshots/1-audience-policy.png)
-
-### 2. Export Review & Resume
-
-Evaboot's docs note two sharp edges with exports: independent exports can charge again for overlapping leads, and retrying a slow search-to-list job can create duplicate lists.
-
-This layer sits between an agent proposing an export and the provider executing it. Before anything runs, it diffs the proposed search against prior exports (`6` reusable leads vs. `4` new leads), keeps `estimated_credits` clearly separated from `recorded_charges`, binds human approval to a SHA-256 `plan_hash`, and persists job state plus an `idempotency_key` in SQLite (WAL mode).
-
-If the client drops or the entire server/container restarts after the provider acknowledges the job, reopening the app recovers the exact job from SQLite and resumes cleanly with `1` list, `1` charge event, and `4` credits. If provider confirmation is still unreachable, the job stays in `NEEDS_RECONCILIATION` across restarts until reconciled.
-
-![Export Review & Resume](docs/screenshots/2-export-review-resume.png)
-
-### 3. Memory-Backed Outreach Drafts
-
-Draft-only outreach backed by two SQLite tables (`contacts_memory` and `accounts_memory`) that carry decisions forward across runs.
-
-Run 1 drafts for eligible contacts and stores their history alongside opt-outs and teammate account reservations. When Run 2 processes a new batch, SQLite memory drives every outcome:
-
-- Drafts a short evidence-backed note for a new eligible contact (`Elena Kovacs`).
-- Skips an unchanged repeat (`Maya Chen`, including email-only changes at the same company).
-- Flags a confirmed job change (`Jonas Weber` moving from `TraceDock` to `SignalPeak`) as `REVIEW_EMPLOYER_CHANGED`, keeping the old draft intact and holding off on generating a new one.
-- Enforces opt-out precedence across both LinkedIn-keyed and email-only records, even if the contact later moves to a new employer (`Diego Ruiz`, plus regression coverage for email-only unsubscribes).
-- Holds `risky` (catch-all) and `unknown` emails, teammate-reserved accounts (`northstar-ai.example`), and scraped-bio prompt injections.
-
-`live_sends_executed` is always `0`.
-
-![Memory-Backed Outreach Drafts](docs/screenshots/3-outreach-memory.png)
-
-### 4. Local Trace Viewer and CI Eval Gate
-
-Every deterministic rule check (`SPAN`), model judgment or draft (`GENERATION`), provider/memory lookup (`TOOL`), and safety check (`SCORE`) is logged to SQLite in a Langfuse-compatible format (`langfuse-compatible-v1`). You can inspect the full waterfall in Tab 4, run `evaboot-workbench eval-gate --strict-suite` inside GitHub Actions (`.github/workflows/ci.yml`), or turn on real Langfuse HTTP ingestion later by setting `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`.
-
-By default everything runs on `local_deterministic_adapter` so tests and demos stay repeatable offline. If you have Ollama running locally on `127.0.0.1:11434`, pass `--ollama-model <model>` (or set `EVABOOT_OLLAMA_MODEL`) to draft with that model instead. The UI header and every trace label which backend actually ran.
-
-## 5-minute walkthrough
-
-If you want to click through the full story in the browser (`http://127.0.0.1:8787`):
-
-1. **Audience Policy Tests (Tab 1):** Start on `v0 Naive (4,155 Bug)` to see Clara Moreau (`4,155` employees) slip past the `1,000` cap and get blocked by the release gate. Switch to `v1 Hard Rules First` (`PASS`, `0` hard escapes, grounded quotes on RevOps roles). Then switch to `v2 Overtight (Drops RevOps)` to see precision hit `100%` while the gate blocks it for wiping out `revops_gtm`.
-2. **Export Review & Resume (Tab 2):** Click `Create Export Plan` (`6` reusable, `4` new, `4` estimated credits), then `Approve Plan`. Open `Diagnostics & Fault Injection` and click `Submit & Interrupt After Provider ACK`. Stop and restart `evaboot-workbench serve` against the same `--data-dir`, reload the page, and click `Resume Export` twice. The simulated ledger stays at `1` list, `1` charge, and `4` credits.
-3. **Memory-Backed Outreach Drafts (Tab 3):** Click `Run 1 (Seed Memory & Draft)`, then `Run 2 (Apply Memory)` to see repeat skips, `REVIEW_EMPLOYER_CHANGED` (`TraceDock -> SignalPeak` with the old draft preserved), opt-out skips, deliverability holds, teammate reservation holds, and `0 / 0` live sends.
-4. **Local Trace Viewer (Tab 4):** Click `Run Complete Traced Demo` in the top bar to walk through a single unified trace across all three parts.
+The strict suite expects V0 and V2 to be blocked and V1 to pass. The CLI demo emits a local trace JSON file. No Langfuse upload runs by default.
 
 ## Running in Docker (offline build)
 
@@ -118,5 +82,5 @@ I kept the runtime zero-dependency and synthetic so you can read and run it safe
 | **Model calls** | `LocalModelAdapter` (deterministic or local Ollama) via `ModelAdapterProtocol` | Swap in an Anthropic or OpenAI client behind the same evidence contract |
 | **Exports** | `LocalEvabootProviderSimulator` via `ExportProviderProtocol` + SQLite WAL | Evaboot search-to-list API / MCP tool with Postgres `UNIQUE (idempotency_key)` and webhook/poll reconciliation |
 | **Outreach memory** | SQLite `contacts_memory` and `accounts_memory` with strict opt-out precedence | Postgres tables scoped by workspace + normalized LinkedIn URL / email synced with global suppressions |
-| **Observability** | Local SQLite `TraceStore` (`langfuse-compatible-v1`) + Trace Viewer tab | Set `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` for `LangfuseHttpExporter` or forward via OTLP |
+| **Observability** | Local SQLite `TraceStore` (`langfuse-compatible-v1`) + Trace Viewer tab | Wire in `LangfuseHttpExporter` after configuring explicit credentials and a destination |
 | **Server & ops** | Thread-locked HTTP server, `/healthz`, `/readyz`, security headers, 1 MiB body cap, JSON access logs, cookie session isolation, non-root `Dockerfile` | Run behind a TLS reverse proxy with managed Postgres and a secrets manager |

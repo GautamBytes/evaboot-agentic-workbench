@@ -56,6 +56,15 @@ def test_local_web_workbench_serves_ui_and_trace_endpoints(tmp_path):
         with urllib.request.urlopen(req, timeout=5) as resp:
             body = json.loads(resp.read().decode("utf-8"))
             assert body["ok"] is True
+            trace_id = body["trace_id"]
+
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/traces?id={trace_id}", timeout=5) as resp:
+            detail = json.load(resp)["latest_detail"]
+            assert detail["trace"]["id"] == trace_id
+            stages = {o["id"] for o in detail["observations"] if o["name"].startswith("part")}
+            assert len(stages) == 3
+            for stage in stages:
+                assert any(o["parentObservationId"] == stage for o in detail["observations"])
 
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/traces", timeout=5) as resp:
             tdata = json.loads(resp.read().decode("utf-8"))

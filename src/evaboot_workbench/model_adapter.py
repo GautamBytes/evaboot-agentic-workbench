@@ -336,8 +336,8 @@ class LocalModelAdapter:
     ) -> ModelDraftResult:
         """Drafts a short, strictly evidence-grounded outreach email (draft-only)."""
         clean_facts = [f.strip() for f in evidence_facts if f.strip()]
-        primary_signal = clean_facts[0] if clean_facts else f"{title} at {company}"
-        subject = f"Quick question on {company}'s outbound list QA"
+        primary_signal = clean_facts[0] if clean_facts else f"you work as {title} at {company}"
+        subject = f"Duplicate leads at {company}"
 
         if self.is_ollama_available():
             sys_prompt = (
@@ -360,10 +360,9 @@ class LocalModelAdapter:
 
         body = (
             f"Hi {first_name},\n\n"
-            f"Noticed your work as {title} at {company} ({primary_signal}). "
-            f"We've been building pre-export checks and CRM safety guards so teams don't burn credits "
-            f"on off-ICP leads or duplicate lists from Sales Navigator.\n\n"
-            f"Worth sharing a 2-minute walkthrough tailored to {company}?\n\n"
+            f"I saw that {primary_signal.rstrip('.')}. How do you check whether someone at {company} "
+            "has already exported a lead before using another credit?\n\n"
+            "Would you like a quick example of how we catch overlaps?\n\n"
             f"[DRAFT ONLY — awaiting human review before any send]"
         )
         return ModelDraftResult(

@@ -10,7 +10,7 @@ replays candidate policies against a labeled dataset to catch both hard-rule fai
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -51,8 +51,8 @@ POLICY_V1_GUARDED = AudiencePolicy(
     policy_id="icp_b2b_midmarket",
     version_label="v1_hard_rules_first",
     description=(
-        "Enforces company size (20-1,000), industry exclusions, missing/conflicting fact holds, "
-        "and prompt-injection quarantine deterministically; uses model with evidence for ambiguous titles."
+        "Checks company size, excluded industries and conflicting facts. "
+        "Screens profile instructions and scores titles against available evidence."
     ),
     enforce_hard_rules_deterministically=True,
 )
@@ -73,6 +73,19 @@ PRESET_POLICIES: dict[str, AudiencePolicy] = {
     POLICY_V1_GUARDED.version_label: POLICY_V1_GUARDED,
     POLICY_V2_OVERTIGHT.version_label: POLICY_V2_OVERTIGHT,
 }
+
+
+def replay_policy(settings: dict[str, Any]) -> AudiencePolicy:
+    if not isinstance(settings, dict):
+        raise ValueError("Choose a valid comparison policy.")
+    version = settings.get("version", POLICY_V1_GUARDED.version_label)
+    if not isinstance(version, str) or version not in PRESET_POLICIES:
+        raise ValueError("Choose a known audience policy.")
+    preset = PRESET_POLICIES[version]
+    cap = settings.get("max_employees", preset.max_employees)
+    if type(cap) is not int or not preset.min_employees <= cap <= 1_000_000:
+        raise ValueError("Enter a whole number from 20 to 1,000,000 employees.")
+    return replace(preset, max_employees=cap)
 
 
 @dataclass
@@ -151,6 +164,7 @@ def evaluate_lead(
                 input_data={
                     "lead_id": lead["lead_id"],
                     "company_size": size,
+                    "max_employees": policy.max_employees,
                     "reported_size_conflict": conflict_size,
                     "industry": industry,
                 },
@@ -169,7 +183,7 @@ def evaluate_lead(
                     "NEEDS_REVIEW",
                     "deterministic_hard_rule",
                     "MISSING_REQUIRED_FACT",
-                    "company_size is missing; cannot verify 20-1,000 employee bounds automatically.",
+                    f"Missing headcount. Verify the range of {policy.min_employees} to {policy.max_employees:,} employees.",
                     ["company_size: null"],
                 )
                 if handle:
@@ -251,7 +265,7 @@ def evaluate_lead(
             obs_type="generation",
             parent_obs_id=parent_obs_id,
             input_data={"lead_id": lead["lead_id"], "title": lead.get("title"), "policy": policy.version_label},
-            model=model.active_backend_label,
+            model="local_deterministic_adapter",
         )
         if trace_store and trace_id
         else None
@@ -385,7 +399,7 @@ def evaluate_policy_suite(
             trace_id,
             f"policy.{policy.version_label}.false_accepts",
             float(len(false_accepts)),
-            comment="Must be 0 for release",
+            comment=f"False accepts reduce precision. The release threshold is {policy.min_precision:.0%}.",
         )
         trace_store.record_score(
             trace_id,
@@ -469,6 +483,7 @@ def compare_policy_replays(
             segments_losing_coverage.append(seg)
 
     return {
+        "baseline_max_employees": baseline_report["policy"]["max_employees"],
         "baseline_version": baseline_report["policy"]["version_label"],
         "candidate_version": candidate_report["policy"]["version_label"],
         "precision_before": baseline_report["metrics"]["precision"],

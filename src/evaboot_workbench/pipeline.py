@@ -28,13 +28,14 @@ def run_complete_traced_demo(
     data_dir: str | Path,
     *,
     model: LocalModelAdapter | None = None,
+    trace_store: TraceStore | None = None,
 ) -> dict[str, Any]:
     """Executes all 3 parts end-to-end under ONE unified trace in SQLite."""
     base = Path(data_dir)
     base.mkdir(parents=True, exist_ok=True)
 
     adapter = model or LocalModelAdapter()
-    traces = TraceStore(base / "traces.sqlite3")
+    traces = trace_store or TraceStore(base / "traces.sqlite3")
     provider = LocalEvabootProviderSimulator(base / "provider_sim.sqlite3")
     exporter = ExportReviewManager(base / "export_jobs.sqlite3", provider)
     outreach = OutreachMemoryEngine(base / "outreach_memory.sqlite3", model=adapter)

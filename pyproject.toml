@@ -20,7 +20,7 @@ evaboot-workbench = "evaboot_workbench.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-evaboot_workbench = ["fixtures/*.json"]
+evaboot_workbench = ["fixtures/*.json", "static/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
